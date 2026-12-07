@@ -202,6 +202,21 @@ test('path traversal is reported', async (t) => {
   assert.equal(reportsFor('203.0.113.92').length, 0);
 });
 
+test('a fake API key is traced when it comes back', async (t) => {
+  const { request, logs } = await start(t);
+  const page = await request('/private-archive/', '203.0.113.95');
+  const key = page.text.match(/Bearer (app_live_[\w-]{22})/)[1];
+  await request('/api/internal/v1/export', '203.0.113.96', { headers: { authorization: `Bearer ${key}` } });
+  await request(`/api/internal/v1/export?api_key=${key}`, '203.0.113.97');
+  assert.equal((await request('/api/internal/v1/export', '203.0.113.98')).status, 401);
+  await wait();
+  assert.equal(reportsFor('203.0.113.96')[0].categories, '21');
+  assert.equal(reportsFor('203.0.113.97')[0].categories, '19');
+  assert.equal(reportsFor('203.0.113.98').length, 0);
+  assert.ok(reportsFor('203.0.113.96')[0].comment.includes(key));
+  assert.ok(logs.some((l) => l.apiKey && l.fetchedBy === '203.0.113.95'));
+});
+
 test('the Worker is dry-run unless told to report', async () => {
   const { default: worker } = await import('../extras/cloudflare-worker/worker.mjs');
   const sent = [];

@@ -19,6 +19,15 @@ function baitSecret(dataDir) {
 }
 
 const BAIT_USERS = ['svc_backup', 'app_db'];
+// A fake API key, in the .env and on the trap pages.
+const KEY_PREFIX = 'app_live_';
+const API_PATH = '/api/internal/v1/export';
+
+const trapPage = (key) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Internal notes</title></head>
+<body><h1>Internal notes</h1><p>Temporary export endpoint, remove after the migration.</p>
+<pre>GET ${API_PATH}
+Authorization: Bearer ${key}</pre>
+<p><a href="${API_PATH}?api_key=${key}" rel="nofollow">Download export</a></p></body></html>`;
 
 const baitEnv = (password) => `APP_ENV=production
 APP_DEBUG=false
@@ -29,6 +38,7 @@ DB_HOST=127.0.0.1
 DB_ADMIN_URL=/phpmyadmin/
 DB_USERNAME=${BAIT_USERS[1]}
 DB_PASSWORD=${password(1)}
+API_KEY=${KEY_PREFIX}${password(2)}
 `;
 
 // A made-up repository for scanners that look for an exposed .git directory.
@@ -130,5 +140,5 @@ const PATHS = {
 };
 
 module.exports = {
-  baitSecret, baitEnv, baitGit, ADMIN, WP, PMA, xmlCredentials, XML_FAULT, XML_LIST, MANIFEST, PATHS,
+  baitSecret, KEY_PREFIX, API_PATH, trapPage, baitEnv, baitGit, ADMIN, WP, PMA, xmlCredentials, XML_FAULT, XML_LIST, MANIFEST, PATHS,
 };
