@@ -47,7 +47,7 @@ function clientIpResolver({ trustProxy, originSecret, trustedProxies }) {
     // Railway rewrites X-Forwarded-For as "<visitor>, <its own edge>", so the usual walk from the right
     // would name the edge. The visitor is the first entry, and X-Real-IP has to agree.
     const internal = ipList(['100.64.0.0/10']);
-    const edge = ipList(['152.233.0.0/16', '79.127.224.0/24']); // seen as edge hops, never a visitor to report
+    const edge = ipList(['152.233.0.0/16', '79.127.224.0/24', '212.102.36.0/24']); // seen as edge hops, never a visitor to report
     return (req) => {
       if (!internal(normalize(req.socket.remoteAddress))) return '';
       const ip = normalize(String(req.headers['x-forwarded-for'] || '').split(',')[0]);
