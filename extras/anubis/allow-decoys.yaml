@@ -11,3 +11,7 @@
 - name: allow-claimed-search-engines
   user_agent_regex: (?i)googlebot|bingbot
   action: ALLOW
+# For traversal.
+- name: allow-path-traversal
+  expression: 'path.matches(r"(?i)/(etc/+(passwd|shadow)|proc/+self/+environ|windows/+win\.ini|boot\.ini)|(\.\.[/\\]){3}") || query.exists(k, k.matches(r"(?i)/(etc/+(passwd|shadow)|proc/+self/+environ|windows/+win\.ini|boot\.ini)|(\.\.[/\\]){3}") || query[k].matches(r"(?i)/(etc/+(passwd|shadow)|proc/+self/+environ|windows/+win\.ini|boot\.ini)|(\.\.[/\\]){3}"))'
+  action: ALLOW

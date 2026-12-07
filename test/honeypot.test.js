@@ -191,6 +191,17 @@ test('a burst of 404s is a scan, broken links are not', async (t) => {
   assert.equal(reportsFor('203.0.113.81').length + reportsFor('203.0.113.82').length, 0);
 });
 
+test('path traversal is reported', async (t) => {
+  const { request } = await start(t);
+  await request('/?../../../../etc/passwd', '203.0.113.90');
+  await request('/view?f=..%2F..%2F..%2Fboot.ini', '203.0.113.91');
+  await request('/?q=passwd', '203.0.113.92');
+  await wait();
+  assert.equal(reportsFor('203.0.113.90')[0].categories, '21');
+  assert.equal(reportsFor('203.0.113.91').length, 1);
+  assert.equal(reportsFor('203.0.113.92').length, 0);
+});
+
 test('the Worker is dry-run unless told to report', async () => {
   const { default: worker } = await import('../extras/cloudflare-worker/worker.mjs');
   const sent = [];

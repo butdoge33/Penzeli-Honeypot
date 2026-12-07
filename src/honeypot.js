@@ -6,7 +6,7 @@ const { fromEnv } = require('./config');
 const { PRIVATE, ipList, clientIpResolver } = require('./ip');
 const { createPayloads } = require('./payloads');
 const d = require('./decoys');
-const { createTracer, createCrawlerCheck, createScanCounter, network } = require('./detectors');
+const { createTracer, createCrawlerCheck, createScanCounter, network, traversal } = require('./detectors');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const VISIT_MS = 60 * 60 * 1000;
@@ -338,6 +338,8 @@ ${decoy.form}</body></html>`, { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 's
     // Any request can carry a command in its URL or headers.
     searchPayload(req, [req.url, req.headers['user-agent'], req.headers.referer].join('\n'));
     watchMisses(req, res, p);
+    const attempt = enabled('traversal') && traversal(req.url);
+    if (attempt) handleProbe(req, p, '21', attempt);
     if ((bans.size && bans.get(clientIp(req)) > Date.now()) || fakeCrawler(req, p)) {
       text(res, 403, 'Forbidden');
       return true;

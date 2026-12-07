@@ -176,4 +176,18 @@ function createScanCounter({ limit = 15, windowMs = 5 * 60 * 1000 } = {}) {
   };
 }
 
-module.exports = { createTracer, createCrawlerCheck, createScanCounter, network };
+// ---------- Path traversal ----------
+// Attempts to read system files, e.g. /?../../../../etc/passwd or ?page=..%2F..%2F..%2Fboot.ini
+const SYSTEM_FILE = /\/(etc\/+(?:passwd|shadow)|proc\/+self\/+environ|windows\/+win\.ini|boot\.ini)(?![\w-])/i;
+
+// Returns what the URL tried, or null. Looks through up to two layers of URL encoding.
+function traversal(url) {
+  let text = String(url);
+  for (let i = 0; i < 2; i++) text = text.replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  text = text.replace(/\\/g, '/');
+  const file = text.match(SYSTEM_FILE);
+  if (file) return `path traversal attempt for /${file[1].replace(/\/+/g, '/').toLowerCase()}`;
+  return /(?:\.\.\/){3}/.test(text) ? 'path traversal attempt with ../ sequences' : null;
+}
+
+module.exports = { createTracer, createCrawlerCheck, createScanCounter, network, traversal };

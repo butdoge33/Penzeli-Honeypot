@@ -15,6 +15,7 @@ Run it in front of your site, or plug it into your Node app.
 | Fake Googlebot or Bingbot | the address is not in the published ranges **and** reverse DNS does not confirm it (Bad Web Bot) |
 | 404 bursts | 15 different missing paths within 5 minutes (Bad Web Bot, Web App Attack) |
 | Traceable bait | every visitor of a bait file gets a different password; a login using it is reported, and the log says who downloaded it |
+| Path traversal, e.g. `/?../../../etc/passwd` | the URL asks for a system file or climbs with `../` (Web App Attack) |
 | Exploit paths | never reported by itself; `wget`/`curl` URLs in requests are recorded, **never downloaded** |
 
 Care against false reports:
