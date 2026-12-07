@@ -3,3 +3,11 @@
 - name: allow-decoys
   path_regex: ^/+(([A-Za-z0-9_-]+/+){0,8}eval-stdin\.php|cgi-bin/.*|boaform/.*|GponForm/.*|HNAP1/?|shell|setup\.cgi|device\.rsp|hello\.world|private-archive/?|security_hp\.php|admin/*|((blog|web|wordpress|website|wp|news|2018|2019|2020|shop|wp1|wp2|test|media|site|cms|sito)/+)?(wp-login\.php|xmlrpc\.php|wp-includes/+wlwmanifest\.xml)|((blog|web|wordpress|website|wp|news|2018|2019|2020|shop|wp1|wp2|test|media|site|cms|sito|api|app|backend|admin)/+)?\.env(\.(local|production|bak|example))?|((blog|web|wordpress|website|wp|news|2018|2019|2020|shop|wp1|wp2|test|media|site|cms|sito|api|app|backend|admin)/+)?storage/+logs/+laravel\.log|([A-Za-z0-9_-]+/+){0,3}heapdump|((blog|web|wordpress|website|wp|news|2018|2019|2020|shop|wp1|wp2|test|media|site|cms|sito|api|app|backend|admin)/+)?\.git(/.*)?|(phpmyadmin|phpMyAdmin|pma)(/+(index\.php)?)?)$
   action: ALLOW
+# For 404-burst. REMOVE the extensions your site really serves (a PHP site must remove php).
+- name: allow-scanner-paths
+  path_regex: (?i)(\.(php[0-9]?|aspx?|jsp|cgi|sql|bak|old|swp)$|phpinfo|/_profiler|/_environment|/actuator(/|$))
+  action: ALLOW
+# For fake-crawlers: they reach the honeypot, which verifies them.
+- name: allow-claimed-search-engines
+  user_agent_regex: (?i)googlebot|bingbot
+  action: ALLOW

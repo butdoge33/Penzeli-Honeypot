@@ -12,6 +12,9 @@ Run it in front of your site, or plug it into your Node app.
 | Fake logins: `/admin`, WordPress (including `xmlrpc.php`), phpMyAdmin | credentials are submitted (Web App Attack) |
 | Bait files: `.env`, `.git`, Laravel log, heap dump | one address asks for **two different kinds** within a day (Bad Web Bot, Web App Attack) |
 | Hidden trap links | the link is followed (Bad Web Bot) |
+| Fake Googlebot or Bingbot | the address is not in the published ranges **and** reverse DNS does not confirm it (Bad Web Bot) |
+| 404 bursts | 15 different missing paths within 5 minutes (Bad Web Bot, Web App Attack) |
+| Traceable bait | every visitor of a bait file gets a different password; a login using it is reported, and the log says who downloaded it |
 | Exploit paths | never reported by itself; `wget`/`curl` URLs in requests are recorded, **never downloaded** |
 
 Care against false reports:
@@ -98,12 +101,15 @@ Then add hidden links to your pages:
 <div hidden><a href="/private-archive/" rel="nofollow" tabindex="-1">archive</a></div>
 ```
 
+The fake crawler check downloads the range lists from Google and Bing once a day. If they or DNS cannot be
+reached, nobody is reported.
+
 ## Settings
 
 Everything is explained in [`.env.example`](.env.example).
 
-State lives in `DATA_DIR`: recent reports, the bait credentials (random, different in every install) and
-captured URLs. Pending reports and bans are kept in memory and are lost on restart.
+State lives in `DATA_DIR`: recent reports, the key for the bait passwords (random, different in every install)
+and captured URLs. Pending reports and bans are kept in memory and are lost on restart.
 
 ## Extras for Anubis users
 

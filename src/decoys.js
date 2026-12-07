@@ -3,42 +3,43 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-// Made-up credentials for the bait files, different in every installation: if they were in this
-// repository, anyone could submit them. A login using them means someone took them from your site.
-function baitCredentials(dataDir) {
-  const file = path.join(dataDir, 'bait.json');
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-  const random = () => crypto.randomBytes(12).toString('base64url');
-  const bait = [['svc_backup', random()], ['app_db', random()]];
+// The bait files hold made-up credentials, different for every visitor (see detectors.js). The key that
+// makes them is random in each installation: if it were in this repository, anyone could forge them.
+function baitSecret(dataDir) {
+  const file = path.join(dataDir, 'bait.key');
+  try { return fs.readFileSync(file, 'utf8'); } catch {}
+  const secret = crypto.randomBytes(32).toString('hex');
   try {
     fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(bait));
+    fs.writeFileSync(file, secret, { mode: 0o600 });
   } catch (e) {
-    console.error('honeypot: saving bait credentials failed:', e.message);
+    console.error('honeypot: saving the bait key failed:', e.message);
   }
-  return bait;
+  return secret;
 }
 
-const baitEnv = ([admin, db]) => `APP_ENV=production
+const BAIT_USERS = ['svc_backup', 'app_db'];
+
+const baitEnv = (password) => `APP_ENV=production
 APP_DEBUG=false
 ADMIN_URL=/admin
-ADMIN_USER=${admin[0]}
-ADMIN_PASSWORD=${admin[1]}
+ADMIN_USER=${BAIT_USERS[0]}
+ADMIN_PASSWORD=${password(0)}
 DB_HOST=127.0.0.1
 DB_ADMIN_URL=/phpmyadmin/
-DB_USERNAME=${db[0]}
-DB_PASSWORD=${db[1]}
+DB_USERNAME=${BAIT_USERS[1]}
+DB_PASSWORD=${password(1)}
 `;
 
 // A made-up repository for scanners that look for an exposed .git directory.
-const baitGit = ([admin], host) => ({
+const baitGit = (password, host) => ({
   HEAD: 'ref: refs/heads/main\n',
   config: `[core]
 \trepositoryformatversion = 0
 \tfilemode = true
 \tbare = false
 [remote "origin"]
-\turl = https://${admin[0]}:${admin[1]}@${host}/admin/site.git
+\turl = https://${BAIT_USERS[0]}:${password(0)}@${host}/admin/site.git
 \tfetch = +refs/heads/*:refs/remotes/origin/*
 [branch "main"]
 \tremote = origin
@@ -129,5 +130,5 @@ const PATHS = {
 };
 
 module.exports = {
-  baitCredentials, baitEnv, baitGit, ADMIN, WP, PMA, xmlCredentials, XML_FAULT, XML_LIST, MANIFEST, PATHS,
+  baitSecret, baitEnv, baitGit, ADMIN, WP, PMA, xmlCredentials, XML_FAULT, XML_LIST, MANIFEST, PATHS,
 };
