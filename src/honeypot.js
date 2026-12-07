@@ -201,6 +201,34 @@ function createHoneypot(options = {}) {
     handleProbe(req, p, '19,21', `requested ${recent.map((h) => h.path).join(' and ')}`);
   }
 
+  // A request carrying one of the fake keys. Sent as a credential it is an attack; following the link that
+  // holds it is only a crawler going where robots.txt says not to.
+  function usedKey(req) {
+    if (!enabled('traps') && !enabled('env')) return null;
+    const find = (value) => {
+      const m = String(value || '').match(new RegExp(`${d.KEY_PREFIX}([\\w-]{22})`));
+      return m && tracer.read(m[1]);
+    };
+    const header = find(req.headers.authorization) || find(req.headers['x-api-key']);
+    const url = find(req.url);
+    return header ? { ...header, asCredential: true } : url ? { ...url, asCredential: false } : null;
+  }
+
+  function handleKey(req, p, key) {
+    const ip = clientIp(req);
+    if (!ip || skipped(ip)) return;
+    const entry = { ip, path: p.slice(0, 100), apiKey: true, fetchedBy: key.from, fetchedOn: key.date, agent: agent(req) };
+    const skip = innocent(req);
+    if (skip) return log({ action: 'skipped', reason: skip, ...entry });
+    const reason = claim(ip);
+    if (reason) return log({ action: 'skipped', reason, ...entry });
+    clearTimeout(pending.get(ip)); // says more than a probe that is still waiting
+    pending.delete(ip);
+    const how = key.asCredential ? 'was sent as a credential to' : 'was requested in a link to';
+    deliver(entry, key.asCredential ? '21' : '19', `Honeypot: a fake API key planted as bait ${how} ${p.slice(0, 100)}.`
+      + ` The key had been served to ${key.from === network(ip) ? 'this' : 'a different'} address on ${key.date}.`);
+  }
+
   // The check runs in the background, so the first request is answered normally. Returns true to refuse.
   function fakeCrawler(req, p) {
     if (!enabled('fake-crawlers')) return false;
@@ -293,8 +321,14 @@ ${decoy.form}</body></html>`, { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 's
     if (enabled('traps') && config.traps.some((t) => bare(t) === bare(p))) {
       return (req, res) => {
         handleProbe(req, p, '19', 'trap URL disallowed in robots.txt');
-        text(res, p.endsWith('.php') ? 403 : 200, p.endsWith('.php') ? 'Forbidden' : 'Nothing here.');
+        if (p.endsWith('.php')) return text(res, 403, 'Forbidden');
+        respond(res, 200, 'text/html; charset=utf-8', d.trapPage(d.KEY_PREFIX + passwordFor(req)(2)));
       };
+    }
+    if (enabled('traps') && p === d.API_PATH) {
+      return (req, res) => (usedKey(req)
+        ? respond(res, 200, 'application/json', '{"status":"queued","records":0}')
+        : respond(res, 401, 'application/json', '{"error":"invalid api key"}'));
     }
     const git = enabled('git') && p.match(d.PATHS.git); // before the logins, so /admin/.git is not the admin
     if (git) {
@@ -338,6 +372,8 @@ ${decoy.form}</body></html>`, { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 's
     // Any request can carry a command in its URL or headers.
     searchPayload(req, [req.url, req.headers['user-agent'], req.headers.referer].join('\n'));
     watchMisses(req, res, p);
+    const key = usedKey(req);
+    if (key) handleKey(req, p, key);
     const attempt = enabled('traversal') && traversal(req.url);
     if (attempt) handleProbe(req, p, '21', attempt);
     if ((bans.size && bans.get(clientIp(req)) > Date.now()) || fakeCrawler(req, p)) {
