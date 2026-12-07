@@ -1,0 +1,133 @@
+// The fake pages and files. Field names, status codes and the test cookie follow what bots expect.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+// Made-up credentials for the bait files, different in every installation: if they were in this
+// repository, anyone could submit them. A login using them means someone took them from your site.
+function baitCredentials(dataDir) {
+  const file = path.join(dataDir, 'bait.json');
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+  const random = () => crypto.randomBytes(12).toString('base64url');
+  const bait = [['svc_backup', random()], ['app_db', random()]];
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(bait));
+  } catch (e) {
+    console.error('honeypot: saving bait credentials failed:', e.message);
+  }
+  return bait;
+}
+
+const baitEnv = ([admin, db]) => `APP_ENV=production
+APP_DEBUG=false
+ADMIN_URL=/admin
+ADMIN_USER=${admin[0]}
+ADMIN_PASSWORD=${admin[1]}
+DB_HOST=127.0.0.1
+DB_ADMIN_URL=/phpmyadmin/
+DB_USERNAME=${db[0]}
+DB_PASSWORD=${db[1]}
+`;
+
+// A made-up repository for scanners that look for an exposed .git directory.
+const baitGit = ([admin], host) => ({
+  HEAD: 'ref: refs/heads/main\n',
+  config: `[core]
+\trepositoryformatversion = 0
+\tfilemode = true
+\tbare = false
+[remote "origin"]
+\turl = https://${admin[0]}:${admin[1]}@${host}/admin/site.git
+\tfetch = +refs/heads/*:refs/remotes/origin/*
+[branch "main"]
+\tremote = origin
+\tmerge = refs/heads/main
+`,
+});
+
+const ADMIN = {
+  path: '/admin', user: 'username', pass: 'password', failStatus: 401, headers: {},
+  title: 'Administration',
+  error: '<p>Invalid username or password.</p>',
+  form: `<form method="post"><p><label>Username <input name="username" autocomplete="off"></label></p>
+<p><label>Password <input type="password" name="password" autocomplete="off"></label></p>
+<p><button>Sign in</button></p></form>`,
+};
+const WP = {
+  path: '/wp-login.php', user: 'log', pass: 'pwd', failStatus: 200,
+  headers: { 'Set-Cookie': 'wordpress_test_cookie=WP%20Cookie%20check; Path=/wp-login.php; HttpOnly' },
+  title: 'Log In',
+  error: '<div id="login_error"><strong>Error:</strong> The username or password you entered is incorrect.</div>',
+  form: `<form name="loginform" id="loginform" action="/wp-login.php" method="post">
+<p><label for="user_login">Username or Email Address</label> <input type="text" name="log" id="user_login" autocomplete="off"></p>
+<p><label for="user_pass">Password</label> <input type="password" name="pwd" id="user_pass" autocomplete="off"></p>
+<p><input type="submit" name="wp-submit" id="wp-submit" value="Log In">
+<input type="hidden" name="redirect_to" value="/wp-admin/"><input type="hidden" name="testcookie" value="1"></p></form>`,
+};
+const PMA = {
+  path: '/phpmyadmin/', user: 'pma_username', pass: 'pma_password', failStatus: 200, headers: {},
+  title: 'phpMyAdmin',
+  error: '<p class="error">#1045 Cannot log in to the MySQL server</p>',
+  form: `<form method="post" action="/phpmyadmin/index.php" name="login_form">
+<p><label for="input_username">Username:</label> <input type="text" name="pma_username" id="input_username" autocomplete="off"></p>
+<p><label for="input_password">Password:</label> <input type="password" name="pma_password" id="input_password" autocomplete="off"></p>
+<p><input type="submit" value="Go"><input type="hidden" name="server" value="1"></p></form>`,
+};
+
+// XML-RPC password guessing: where the username sits in each method's arguments (password follows it).
+const XML_METHODS = {
+  'wp.getUsersBlogs': 0,
+  'wp.getProfile': 1, 'wp.getAuthors': 1, 'wp.getUsers': 1, 'wp.getPosts': 1, 'wp.getOptions': 1,
+  'wp.getCategories': 1, 'wp.uploadFile': 1, 'metaWeblog.getUsersBlogs': 1,
+  'metaWeblog.getRecentPosts': 1, 'metaWeblog.newPost': 1, 'blogger.getUsersBlogs': 1,
+};
+const methodIndex = (name) => (Object.hasOwn(XML_METHODS, name) ? XML_METHODS[name] : undefined);
+
+// Returns the first attempted [username, password] if the call carries them, else null.
+function xmlCredentials(body) {
+  let method = ((body.match(/<methodName>\s*([\w.]+)\s*<\/methodName>/) || [])[1]) || '';
+  let values = [...body.matchAll(/<value>\s*(?:<(string|int|i4)>([^<]*)<\/\1>|([^<]*?))\s*<\/value>/g)]
+    .map((m) => m[2] ?? m[3]);
+  if (method === 'system.multicall') {
+    const at = values.findIndex((v) => methodIndex(v) !== undefined);
+    if (at < 0) return null;
+    method = values[at];
+    values = values.slice(at + 1);
+  }
+  const i = methodIndex(method);
+  if (i === undefined) return null;
+  return values[i] && values[i + 1] ? [values[i], values[i + 1]] : null;
+}
+
+const xmlResponse = (inner) => `<?xml version="1.0" encoding="UTF-8"?>\n<methodResponse>${inner}</methodResponse>\n`;
+const XML_FAULT = xmlResponse('<fault><value><struct><member><name>faultCode</name><value><int>403</int></value></member>'
+  + '<member><name>faultString</name><value><string>Incorrect username or password.</string></value></member></struct></value></fault>');
+const XML_LIST = xmlResponse('<params><param><value><array><data>'
+  + ['system.multicall', 'system.listMethods', ...Object.keys(XML_METHODS)].map((m) => `<value><string>${m}</string></value>`).join('')
+  + '</data></array></value></param></params>');
+// Scanners fetch this to detect WordPress before trying to log in.
+const MANIFEST = `<?xml version="1.0" encoding="utf-8" ?>
+<manifest xmlns="http://schemas.microsoft.com/wlw/manifest/weblog">
+  <options><clientType>WordPress</clientType></options>
+  <weblog><serviceName>WordPress</serviceName></weblog>
+</manifest>
+`;
+
+// Paths. Repeated slashes are collapsed before matching (e.g. //blog/xmlrpc.php).
+const FOLDERS = 'blog|web|wordpress|website|wp|news|2018|2019|2020|shop|wp1|wp2|test|media|site|cms|sito';
+const APP_FOLDERS = `${FOLDERS}|api|app|backend|admin`;
+const PATHS = {
+  wordpress: new RegExp(`^(?:/(?:${FOLDERS}))?/(wp-login\\.php|xmlrpc\\.php|wp-includes/wlwmanifest\\.xml)$`),
+  env: new RegExp(`^(?:/(?:${APP_FOLDERS}))?/\\.env(?:\\.(?:local|production|bak|example))?$`),
+  git: new RegExp(`^(?:/(?:${APP_FOLDERS}))?/\\.git(?:/(.*))?$`),
+  laravel: new RegExp(`^(?:/(?:${APP_FOLDERS}))?/storage/logs/laravel\\.log$`),
+  heapdump: /^(?:\/[\w-]+){0,3}\/heapdump$/,
+  phpmyadmin: /^\/(?:phpmyadmin|phpMyAdmin|pma)(?:\/(?:index\.php)?)?$/,
+  // Common exploit targets. Their bodies are searched for download commands.
+  exploits: /^\/(?:(?:[\w-]+\/){0,8}eval-stdin\.php|cgi-bin\/.*|boaform\/.*|GponForm\/.*|HNAP1\/?|shell|setup\.cgi|device\.rsp|hello\.world)$/,
+};
+
+module.exports = {
+  baitCredentials, baitEnv, baitGit, ADMIN, WP, PMA, xmlCredentials, XML_FAULT, XML_LIST, MANIFEST, PATHS,
+};

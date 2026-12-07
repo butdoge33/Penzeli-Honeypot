@@ -1,0 +1,13 @@
+{
+  "name": "penzeli-honeypot",
+  "version": "0.1.0",
+  "description": "Web honeypot with decoy logins, bait files and trap links that reports abusive bots to AbuseIPDB",
+  "main": "index.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=22" },
+  "license": "MIT",
+  "private": true
+}
