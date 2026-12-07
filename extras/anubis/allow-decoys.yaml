@@ -15,3 +15,7 @@
 - name: allow-path-traversal
   expression: 'path.matches(r"(?i)/(etc/+(passwd|shadow)|proc/+self/+environ|windows/+win\.ini|boot\.ini)|(\.\.[/\\]){3}") || query.exists(k, k.matches(r"(?i)/(etc/+(passwd|shadow)|proc/+self/+environ|windows/+win\.ini|boot\.ini)|(\.\.[/\\]){3}") || query[k].matches(r"(?i)/(etc/+(passwd|shadow)|proc/+self/+environ|windows/+win\.ini|boot\.ini)|(\.\.[/\\]){3}"))'
   action: ALLOW
+# For attacks. Leave it out if your site takes this kind of text from visitors.
+- name: allow-attack-payloads
+  expression: 'path.matches(r"(?i)\$\{(jndi:|\$\{)|<script|union(\s|/\*\*/)+(all(\s|/\*\*/)+)?select") || query.exists(k, query[k].matches(r"(?i)\$\{(jndi:|\$\{)|union[\s/*()]+(all[\s/*]+)?select|[\x27\x22)\d]\s*\bor\b\s+[\x27\x22]?\w+[\x27\x22]?\s*=|\b(sleep|pg_sleep|benchmark)\s*\(\s*\d|waitfor\s+delay|information_schema|(extractvalue|updatexml)\s*\(|;\s*drop\s+table|<script|on(error|load)\s*=|javascript:\s*(alert|eval)|\([^()]*[+*]\)([+*]|\{\d)"))'
+  action: ALLOW

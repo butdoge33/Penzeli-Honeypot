@@ -193,4 +193,21 @@ function traversal(url) {
   return /(?:\.\.\/){3}/.test(text) ? 'path traversal attempt with ../ sequences' : null;
 }
 
-module.exports = { createTracer, createCrawlerCheck, createScanCounter, network, traversal };
+// ---------- Attack payloads ----------
+// Things no visitor sends by accident. Every pattern is bounded, so checking them cannot be slowed down on purpose.
+const ATTACKS = [
+  { name: 'Log4Shell attempt (JNDI lookup)', categories: '15,21', pattern: /\$\{(?:jndi:|\$\{)/i },
+  { name: 'SQL injection attempt', categories: '16,21', pattern: /\bunion\b[\s/*()]{1,20}(?:all[\s/*]{1,20})?select\b|['")\d]\s{0,5}\bor\b\s{1,5}['"]?(\w{1,20})['"]?\s{0,3}=\s{0,3}['"]?\1\b|\b(?:sleep|pg_sleep|benchmark)\s{0,3}\(\s{0,3}\d|\bwaitfor\s{1,5}delay\b|\binformation_schema\b|\b(?:extractvalue|updatexml)\s{0,3}\(|;\s{0,3}drop\s{1,5}table\b/i },
+  { name: 'cross-site scripting attempt', categories: '21', pattern: /<\/?script[\s/>]|<(?:img|svg|iframe|body)\b[^<>]{0,100}\bon(?:error|load)\s{0,3}=|javascript:\s{0,3}(?:alert|eval|document\.)/i },
+  // A regular expression with nested repetition, like (a+)+, or one character repeated a thousand times.
+  { name: 'ReDoS attempt', categories: '21', pattern: /\([^()]{0,30}[+*]\)(?:[+*]|\{\d)|([^\s])\1{999}/ },
+];
+
+// Returns the kind of attack in a URL or header, or null. Looks through up to two layers of URL encoding.
+function attack(value) {
+  let text = String(value || '').slice(0, 8000).replace(/\+/g, ' ');
+  for (let i = 0; i < 2; i++) text = text.replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  return ATTACKS.find((a) => a.pattern.test(text)) || null;
+}
+
+module.exports = { createTracer, createCrawlerCheck, createScanCounter, network, traversal, attack };

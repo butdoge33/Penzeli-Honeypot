@@ -9,7 +9,7 @@ const { createServer } = require('../server');
 const { fromEnv } = require('../src/config');
 const { clientIpResolver } = require('../src/ip');
 const { extract, publicForm } = require('../src/payloads');
-const { createTracer, createCrawlerCheck } = require('../src/detectors');
+const { createTracer, createCrawlerCheck, attack } = require('../src/detectors');
 
 const realFetch = global.fetch;
 const reports = [];
@@ -242,4 +242,22 @@ test('the Worker is dry-run unless told to report', async () => {
   await visit({ ABUSEIPDB_KEY: 'k', HONEYPOT_REPORT: '1' });
   assert.equal(sent.filter((u) => u.includes('abuseipdb')).length, 1);
   global.fetch = saved;
+});
+
+test('attack payloads are recognised, ordinary text is not', () => {
+  for (const bad of ["/?id=1'%20or%201=1", '/?q=1+union+select+2', '/?x=%253Cscript%253E', '/?x=${jndi:ldap://a/b}', '/?re=(a%2B)%2B$']) {
+    assert.ok(attack(bad), bad);
+  }
+  for (const fine of ['/', '/?utm=union+station', '/?q=this%20or%20that', '/?v=sleep+well', 'Mozilla/5.0 (Windows NT 10.0)']) {
+    assert.equal(attack(fine), null, fine);
+  }
+});
+
+test('one malicious link is not enough, two payloads are', async (t) => {
+  const { request, logs } = await start(t);
+  await request('/?id=1%20union%20select%202', '203.0.113.90');
+  await request('/?id=1%20union%20select%202', '203.0.113.90');
+  assert.ok(!logs.some((l) => l.action === 'queued' && l.ip === '203.0.113.90'));
+  await request('/?id=sleep(5)', '203.0.113.90');
+  assert.ok(logs.some((l) => l.action === 'queued' && l.ip === '203.0.113.90' && l.categories === '16,21'));
 });
