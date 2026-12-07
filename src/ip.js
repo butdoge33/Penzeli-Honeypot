@@ -43,6 +43,18 @@ function clientIpResolver({ trustProxy, originSecret, trustedProxies }) {
       return net.isIP(ip) ? ip : '';
     };
   }
+  if (trustProxy === 'railway') {
+    // Railway rewrites X-Forwarded-For as "<visitor>, <its own edge>", so the usual walk from the right
+    // would name the edge. The visitor is the first entry, and X-Real-IP has to agree.
+    const internal = ipList(['100.64.0.0/10']);
+    const edge = ipList(['152.233.0.0/16', '79.127.224.0/24']); // seen as edge hops, never a visitor to report
+    return (req) => {
+      if (!internal(normalize(req.socket.remoteAddress))) return '';
+      const ip = normalize(String(req.headers['x-forwarded-for'] || '').split(',')[0]);
+      const real = normalize(req.headers['x-real-ip']);
+      return net.isIP(ip) && !edge(ip) && (!real || real === ip) ? ip : '';
+    };
+  }
   if (trustProxy === 'proxy') {
     if (!trustedProxies.length) throw new Error('TRUST_PROXY=proxy needs TRUSTED_PROXIES');
     const trusted = ipList(trustedProxies);
@@ -57,7 +69,7 @@ function clientIpResolver({ trustProxy, originSecret, trustedProxies }) {
       return '';
     };
   }
-  if (trustProxy !== 'none') throw new Error('TRUST_PROXY must be none, proxy or cloudflare');
+  if (trustProxy !== 'none') throw new Error('TRUST_PROXY must be none, proxy, railway or cloudflare');
   // Forwarding headers mean there may be a proxy in front after all, and then the peer is that proxy.
   // Better to report nobody than the wrong one.
   return (req) => {
