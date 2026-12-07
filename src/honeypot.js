@@ -207,7 +207,8 @@ function createHoneypot(options = {}) {
     if (!enabled('traps') && !enabled('env')) return null;
     const find = (value) => {
       const m = String(value || '').match(new RegExp(`${d.KEY_PREFIX}([\\w-]{22})`));
-      return m && tracer.read(m[1]);
+      const read = m && tracer.read(m[1]);
+      return read && { ...read, value: m[0] };
     };
     const header = find(req.headers.authorization) || find(req.headers['x-api-key']);
     const url = find(req.url);
@@ -225,7 +226,7 @@ function createHoneypot(options = {}) {
     clearTimeout(pending.get(ip)); // says more than a probe that is still waiting
     pending.delete(ip);
     const how = key.asCredential ? 'was sent as a credential to' : 'was requested in a link to';
-    deliver(entry, key.asCredential ? '21' : '19', `Honeypot: a fake API key planted as bait ${how} ${p.slice(0, 100)}.`
+    deliver(entry, key.asCredential ? '21' : '19', `Honeypot: a fake API key planted as bait (${key.value}) ${how} ${p.slice(0, 100)}.`
       + ` The key had been served to ${key.from === network(ip) ? 'this' : 'a different'} address on ${key.date}.`);
   }
 

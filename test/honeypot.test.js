@@ -213,7 +213,7 @@ test('a fake API key is traced when it comes back', async (t) => {
   assert.equal(reportsFor('203.0.113.96')[0].categories, '21');
   assert.equal(reportsFor('203.0.113.97')[0].categories, '19');
   assert.equal(reportsFor('203.0.113.98').length, 0);
-  assert.ok(!reportsFor('203.0.113.96')[0].comment.includes(key));
+  assert.ok(reportsFor('203.0.113.96')[0].comment.includes(key));
   assert.ok(logs.some((l) => l.apiKey && l.fetchedBy === '203.0.113.95'));
 });
 
