@@ -1,7 +1,7 @@
 // Settings come from environment variables (see .env.example).
 const path = require('path');
 
-const DECOYS = ['admin', 'wordpress', 'phpmyadmin', 'env', 'git', 'logs', 'traps', 'exploits'];
+const DECOYS = ['admin', 'wordpress', 'phpmyadmin', 'env', 'git', 'logs', 'traps', 'exploits', 'fake-crawlers', '404-burst', 'traversal'];
 const list = (value) => String(value || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 function number(value, fallback, name) {
@@ -28,6 +28,8 @@ function fromEnv(env = process.env) {
     dailyCap: number(env.HONEYPOT_DAILY_CAP, 200, 'HONEYPOT_DAILY_CAP'),
     banMinutes: number(env.HONEYPOT_BAN_MINUTES, 15, 'HONEYPOT_BAN_MINUTES'),
     probeDelayMs: 10 * 60 * 1000,
+    scanLimit: number(env.HONEYPOT_404_LIMIT, 15, 'HONEYPOT_404_LIMIT'),
+    baitSecret: env.BAIT_SECRET || '',
     payloadsPath: env.PAYLOADS_PATH || '',
     dataDir: env.DATA_DIR || path.join(process.cwd(), 'data'),
   };

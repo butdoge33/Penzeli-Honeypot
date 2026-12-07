@@ -6,6 +6,7 @@ const { fromEnv } = require('./config');
 const { PRIVATE, ipList, clientIpResolver } = require('./ip');
 const { createPayloads } = require('./payloads');
 const d = require('./decoys');
+const { createTracer, createCrawlerCheck, createScanCounter, network, traversal } = require('./detectors');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const VISIT_MS = 60 * 60 * 1000;
@@ -43,7 +44,10 @@ function createHoneypot(options = {}) {
   const enabled = (name) => config.decoys.includes(name);
   const log = config.log || ((entry) => console.log('honeypot ' + JSON.stringify(entry)));
   const payloads = createPayloads(config.dataDir, log);
-  const bait = d.baitCredentials(config.dataDir);
+  const tracer = createTracer(config.baitSecret || d.baitSecret(config.dataDir));
+  const crawlers = config.crawlers || createCrawlerCheck();
+  const scans = createScanCounter({ limit: config.scanLimit });
+  const passwordFor = (req) => (slot) => tracer.password(clientIp(req), slot);
   const stateFile = path.join(config.dataDir, 'reports.json');
   let state = {};
   try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch {}
@@ -123,10 +127,12 @@ function createHoneypot(options = {}) {
     return null;
   }
 
-  function loginComment(req, decoyPath, user, pass) {
-    // Bait credentials are not published, or anyone could copy them from AbuseIPDB.
-    if (bait.some(([u, p]) => u === user && p === pass)) {
-      return `Honeypot: credentials taken from a bait file were submitted to a decoy login at ${decoyPath}.`;
+  function loginComment(req, decoyPath, user, pass, bait, ip) {
+    // Bait credentials are not published, or anyone could copy them from AbuseIPDB. Neither is the other address.
+    if (bait) {
+      const who = bait.from === network(ip) ? 'this' : 'a different';
+      return `Honeypot: credentials taken from a bait file were submitted to a decoy login at ${decoyPath}.`
+        + ` The file had been served to ${who} address on ${bait.date}.`;
     }
     // Names that point to your site are withheld.
     const labels = hostName(req).replace(/^www\./, '').split('.');
@@ -141,7 +147,9 @@ function createHoneypot(options = {}) {
     const ip = clientIp(req);
     if (!ip) return log({ action: 'skipped', reason: 'untrusted-address' });
     // The password is never stored or logged.
-    const entry = { ip, path: p.slice(0, 100), username: user.slice(0, 64), agent: agent(req) };
+    const bait = tracer.read(pass);
+    const entry = { ip, path: p.slice(0, 100), username: user.slice(0, 64),
+      ...(bait && { fetchedBy: bait.from, fetchedOn: bait.date }), agent: agent(req) };
     const origin = req.headers.origin;
     const site = req.headers['sec-fetch-site'];
     if ((origin && !sameHost(origin, req)) || site === 'cross-site' || site === 'same-site') {
@@ -155,15 +163,15 @@ function createHoneypot(options = {}) {
     if (reason) return log({ action: 'skipped', reason, ...entry });
     clearTimeout(pending.get(ip));
     pending.delete(ip);
-    deliver(entry, probed ? '19,21' : '21', loginComment(req, decoyPath, user, pass));
+    deliver(entry, probed ? '19,21' : '21', loginComment(req, decoyPath, user, pass, bait, ip));
   }
 
-  function handleProbe(req, p, categories, what) {
+  function handleProbe(req, p, categories, what, fake = false) {
     const ip = clientIp(req);
     if (!ip || pending.has(ip)) return;
     const entry = { ip, path: p.slice(0, 100), agent: agent(req) };
     if (skipped(ip)) return log({ action: 'skipped', reason: 'private-or-allowlisted', ...entry });
-    const reason = innocent(req);
+    const reason = fake ? null : innocent(req); // a fake crawler gets no crawler exemption
     if (reason) return log({ action: 'skipped', reason, ...entry });
     if (pending.size >= MAX_PENDING) return log({ action: 'skipped', reason: 'queue-full', ...entry });
     const comment = `Honeypot: ${req.method} ${p.slice(0, 100)} (${what}) at ${new Date().toISOString()}.`;
@@ -191,6 +199,35 @@ function createHoneypot(options = {}) {
     if (recent.length < 2) return;
     baitHits.delete(ip);
     handleProbe(req, p, '19,21', `requested ${recent.map((h) => h.path).join(' and ')}`);
+  }
+
+  // The check runs in the background, so the first request is answered normally. Returns true to refuse.
+  function fakeCrawler(req, p) {
+    if (!enabled('fake-crawlers')) return false;
+    const vendor = crawlers.claimed(req.headers['user-agent']);
+    const ip = clientIp(req);
+    if (!vendor || !ip || skipped(ip)) return false;
+    const verdict = crawlers.known(ip, vendor);
+    if (verdict === null) {
+      const name = crawlers.name(vendor);
+      crawlers.verify(ip, vendor).then((v) => {
+        log({ action: 'crawler-check', ip, claims: name, verdict: v });
+        if (v === 'fake') handleProbe(req, p, '19', `claimed to be ${name}, but the address is not theirs`, true);
+      });
+    }
+    return live && verdict === 'fake';
+  }
+
+  // Watches the answer, so 404s from your own site count too.
+  function watchMisses(req, res, p) {
+    if (!enabled('404-burst')) return;
+    res.on('finish', () => {
+      if (res.statusCode !== 404) return;
+      const ip = clientIp(req);
+      if (!ip || skipped(ip) || innocent(req)) return;
+      const count = scans.hit(ip, p, req.headers);
+      if (count) handleProbe(req, p, '19,21', `scanning: ${count} different missing paths within 5 minutes`);
+    });
   }
 
   function respond(res, status, type, body, headers = {}) {
@@ -262,7 +299,7 @@ ${decoy.form}</body></html>`, { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 's
     const git = enabled('git') && p.match(d.PATHS.git); // before the logins, so /admin/.git is not the admin
     if (git) {
       return (req, res) => {
-        const files = d.baitGit(bait, safeHost(req));
+        const files = d.baitGit(passwordFor(req), safeHost(req));
         const known = Object.hasOwn(files, git[1] || '');
         if (known) handleBait(req, p, 'git');
         text(res, known ? 200 : 404, known ? files[git[1]] : 'Not Found');
@@ -273,7 +310,7 @@ ${decoy.form}</body></html>`, { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 's
     if (enabled('env') && d.PATHS.env.test(p)) {
       return (req, res) => {
         handleBait(req, p, p.endsWith('.example') ? 'env-example' : 'env');
-        text(res, 200, d.baitEnv(bait));
+        text(res, 200, d.baitEnv(passwordFor(req)));
       };
     }
     const file = enabled('logs') && (d.PATHS.laravel.test(p) ? 'laravel-log' : d.PATHS.heapdump.test(p) ? 'heapdump' : null);
@@ -300,7 +337,10 @@ ${decoy.form}</body></html>`, { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 's
     }
     // Any request can carry a command in its URL or headers.
     searchPayload(req, [req.url, req.headers['user-agent'], req.headers.referer].join('\n'));
-    if (bans.size && bans.get(clientIp(req)) > Date.now()) {
+    watchMisses(req, res, p);
+    const attempt = enabled('traversal') && traversal(req.url);
+    if (attempt) handleProbe(req, p, '21', attempt);
+    if ((bans.size && bans.get(clientIp(req)) > Date.now()) || fakeCrawler(req, p)) {
       text(res, 403, 'Forbidden');
       return true;
     }
