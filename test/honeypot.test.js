@@ -132,6 +132,12 @@ test('forged addresses are not trusted', () => {
   assert.equal(cf(req('172.70.0.1', { 'cf-connecting-ip': '1.1.1.1' })), '');
   assert.equal(cf(req('172.70.0.1', { 'cf-connecting-ip': '1.1.1.1', 'x-origin-secret': 's3cret' })), '1.1.1.1');
   assert.throws(() => clientIpResolver({ trustProxy: 'cloudflare', originSecret: '' }));
+  const railway = clientIpResolver({ trustProxy: 'railway' });
+  const hops = { 'x-forwarded-for': '203.0.113.5, 152.233.13.164', 'x-real-ip': '203.0.113.5' };
+  assert.equal(railway(req('100.64.0.2', hops)), '203.0.113.5');
+  assert.equal(railway(req('203.0.113.9', hops)), ''); // not Railway's internal network
+  assert.equal(railway(req('100.64.0.2', { ...hops, 'x-real-ip': '1.1.1.1' })), '');
+  assert.equal(railway(req('100.64.0.2', { 'x-forwarded-for': '152.233.13.164' })), '');
 });
 
 test('download commands are listed defanged, without addresses', async (t) => {

@@ -80,6 +80,7 @@ False reports hurt real people and can get your AbuseIPDB account suspended. You
 | --- | --- |
 | Visitors connect directly | `TRUST_PROXY=none` (requests carrying forwarding headers are not reported) |
 | Behind nginx, Caddy, a load balancer | `TRUST_PROXY=proxy`, `TRUSTED_PROXIES=` your proxy's addresses |
+| On Railway (its own domains, no Cloudflare proxy) | `TRUST_PROXY=railway` |
 | Behind Cloudflare | `TRUST_PROXY=cloudflare`, `ORIGIN_SECRET=` a long random string |
 
 For Cloudflare, add a Request Header Transform Rule that **sets** `x-origin-secret` to the same string.
