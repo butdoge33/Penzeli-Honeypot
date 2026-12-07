@@ -1,0 +1,15 @@
+# Edit the routes, then: npx wrangler deploy && npx wrangler secret put ABUSEIPDB_KEY
+name = "penzeli-honeypot"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [
+  { pattern = "example.com/.within.website/x/cmd/anubis/api/honeypot/*", zone_name = "example.com" },
+]
+
+[vars]
+HONEYPOT_REPORT = "0" # 1 to report; check the logs first
+HONEYPOT_ALLOWLIST = ""
+
+[observability]
+enabled = true
