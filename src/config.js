@@ -25,6 +25,7 @@ function fromEnv(env = process.env) {
     decoys,
     traps: list(env.HONEYPOT_TRAPS ?? '/private-archive/,/security_hp.php'),
     redact: list(env.HONEYPOT_REDACT),
+    observeAsns: list(env.OBSERVE_ASNS),
     dailyCap: number(env.HONEYPOT_DAILY_CAP, 200, 'HONEYPOT_DAILY_CAP'),
     banMinutes: number(env.HONEYPOT_BAN_MINUTES, 15, 'HONEYPOT_BAN_MINUTES'),
     probeDelayMs: 10 * 60 * 1000,

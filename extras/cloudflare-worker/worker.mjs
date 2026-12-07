@@ -3,6 +3,7 @@
 // Passes the request on unchanged and reports the visitor to AbuseIPDB as a Bad Web Bot.
 // Dry-run unless HONEYPOT_REPORT=1 and the ABUSEIPDB_KEY secret are set.
 // HONEYPOT_ALLOWLIST: comma-separated IPs or CIDRs that are never reported.
+// OBSERVE_ASNS: networks sent from the maze to the home page instead of being reported (see extras/anubis).
 //
 // On a schedule it also reports what Cloudflare itself stopped, which never reaches your server: exploits blocked by
 // the managed WAF rules, and floods (100+ requests from one address stopped by rate limiting or DDoS protection
@@ -138,6 +139,12 @@ export default {
   async fetch(request, env, ctx) {
     ctx.passThroughOnException();
     const ip = request.headers.get('cf-connecting-ip') || '';
+    const url = new URL(request.url);
+    // Anubis serves the maze without looking at its rules, and the maze only links to itself.
+    if (MAZE.test(url.pathname) && (env.OBSERVE_ASNS || '').split(',').includes(String(request.cf?.asn))) {
+      console.log(JSON.stringify({ ip, action: 'observe', path: url.pathname }));
+      return Response.redirect(new URL('/', url).href, 302);
+    }
     if (!skipReason(request, ip, env)) {
       if (env.HONEYPOT_REPORT === '1' && env.ABUSEIPDB_KEY) ctx.waitUntil(report(ip, env, new URL(request.url).origin).catch((e) => console.log('report failed:', e.message)));
       else console.log(JSON.stringify({ ip, action: 'dry-run' }));

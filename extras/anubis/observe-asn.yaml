@@ -1,0 +1,7 @@
+# Experiment: let one network past the challenge to see what it does. The decoys still report it.
+# Cloudflare Transform Rule (all requests), set header X-Visitor-Asn to: to_string(ip.src.asnum)
+# Put this under `bots:`, BELOW any rule that denies traffic bypassing your CDN.
+- name: observe-asn
+  headers_regex:
+    X-Visitor-Asn: ^(132203)$
+  action: ALLOW

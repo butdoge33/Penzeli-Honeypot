@@ -395,6 +395,11 @@ ${decoy.form}</body></html>`, { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 's
       text(res, 200, payloads.publicText());
       return true;
     }
+    // Every request from a network being observed is logged. Needs the X-Visitor-Asn header (extras/anubis).
+    const asn = req.headers['x-visitor-asn'];
+    if (config.observeAsns.includes(asn)) {
+      log({ action: 'observe', ip: clientIp(req), asn, method: req.method, url: req.url.slice(0, 200), agent: agent(req) });
+    }
     // Any request can carry a command in its URL or headers.
     searchPayload(req, [req.url, req.headers['user-agent'], req.headers.referer].join('\n'));
     watchMisses(req, res, p);
