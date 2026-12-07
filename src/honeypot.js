@@ -6,7 +6,7 @@ const { fromEnv } = require('./config');
 const { PRIVATE, ipList, clientIpResolver } = require('./ip');
 const { createPayloads } = require('./payloads');
 const d = require('./decoys');
-const { createTracer, createCrawlerCheck, createScanCounter, network, traversal } = require('./detectors');
+const { createTracer, createCrawlerCheck, createScanCounter, network, traversal, attack } = require('./detectors');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const VISIT_MS = 60 * 60 * 1000;
@@ -163,7 +163,9 @@ function createHoneypot(options = {}) {
     if (reason) return log({ action: 'skipped', reason, ...entry });
     clearTimeout(pending.get(ip));
     pending.delete(ip);
-    deliver(entry, probed ? '19,21' : '21', loginComment(req, decoyPath, user, pass, bait, ip));
+    const injected = enabled('attacks') && [user, pass].some((v) => attack(v)?.categories.startsWith('16'));
+    deliver(entry, (probed ? '19,21' : '21') + (injected ? ',16' : ''),
+      loginComment(req, decoyPath, user, pass, bait, ip) + (injected ? ' The fields held an SQL injection payload.' : ''));
   }
 
   function handleProbe(req, p, categories, what, fake = false) {
@@ -184,6 +186,29 @@ function createHoneypot(options = {}) {
     timer.unref();
     pending.set(ip, timer);
     log({ action: 'queued', ...entry, categories });
+  }
+
+  // A link someone else sent can carry one payload, so in a URL it takes two different ones from the same address
+  // within a day. Nobody can make a visitor's browser send them in its User-Agent, so there one is enough.
+  const attackUrls = new Map(); // ip -> Map(url -> time)
+
+  function handleAttack(req, p) {
+    const inUrl = attack(req.url);
+    const found = inUrl || attack(req.headers['user-agent']);
+    if (!found) return;
+    const ip = clientIp(req);
+    if (!ip || skipped(ip) || innocent(req)) return;
+    if (inUrl) {
+      const now = Date.now();
+      if (attackUrls.size >= MAX_ENTRIES) attackUrls.clear();
+      const urls = attackUrls.get(ip) || new Map();
+      for (const [url, at] of urls) if (now - at >= DAY_MS) urls.delete(url);
+      if (urls.size < 5) urls.set(req.url.slice(0, 500), now);
+      attackUrls.set(ip, urls);
+      if (urls.size < 2) return log({ action: 'attack-seen', ip, kind: found.name, path: p.slice(0, 100) });
+    }
+    // The payload itself is not published.
+    handleProbe(req, p, found.categories, found.name);
   }
 
   // Secret files count only together: one address has to ask for two different kinds within a day.
@@ -377,6 +402,7 @@ ${decoy.form}</body></html>`, { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 's
     if (key) handleKey(req, p, key);
     const attempt = enabled('traversal') && traversal(req.url);
     if (attempt) handleProbe(req, p, '21', attempt);
+    else if (enabled('attacks')) handleAttack(req, p);
     if ((bans.size && bans.get(clientIp(req)) > Date.now()) || fakeCrawler(req, p)) {
       text(res, 403, 'Forbidden');
       return true;

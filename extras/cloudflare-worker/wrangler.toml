@@ -10,6 +10,10 @@ routes = [
 [vars]
 HONEYPOT_REPORT = "0" # 1 to report; check the logs first
 HONEYPOT_ALLOWLIST = ""
+ZONE_ID = "" # for the firewall reports, with: npx wrangler secret put CF_API_TOKEN
+
+[triggers]
+crons = ["*/15 * * * *"]
 
 [observability]
 enabled = true

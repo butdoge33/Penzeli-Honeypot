@@ -17,6 +17,7 @@ Run it in front of your site, or plug it into your Node app.
 | Traceable bait | every visitor of a bait file gets a different password; a login using it is reported, and the log says who downloaded it |
 | Path traversal, e.g. `/?../../../etc/passwd` | the URL asks for a system file or climbs with `../` (Web App Attack) |
 | Fake API key, in the `.env` and on trap pages | it is sent as a credential (Web App Attack) or its link is followed (Bad Web Bot); the log says who got it. Bait keys and passwords are traced for a week. The report comment shows the fake key, never a password |
+| SQL injection, XSS, Log4Shell, ReDoS | two different payloads in URLs from one address, so a single link sent to someone is not enough; one in the User-Agent; SQL injection typed into a fake login |
 | Exploit paths | never reported by itself; `wget`/`curl` URLs in requests are recorded, **never downloaded** |
 
 Care against false reports:
@@ -119,7 +120,8 @@ and captured URLs. Pending reports and bans are kept in memory and are lost on r
 ## Extras for Anubis users
 
 - [`extras/cloudflare-worker`](extras/cloudflare-worker): reports visitors of
-  [Anubis](https://anubis.techaro.lol/) honeypot links. Edit `wrangler.toml`; it is dry-run too.
+  [Anubis](https://anubis.techaro.lol/) honeypot links. Edit `wrangler.toml`; it is dry-run too. With `ZONE_ID` and `CF_API_TOKEN` it also reports exploits and floods
+  that Cloudflare blocked.
 - [`extras/anubis`](extras/anubis): policy rule that lets scanners reach the decoys.
 
 ## Tests
