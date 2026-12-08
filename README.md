@@ -10,14 +10,17 @@ Run it in front of your site, or plug it into your Node app.
 | Decoy | Reported when |
 | --- | --- |
 | Fake logins: `/admin`, WordPress (including `xmlrpc.php`), phpMyAdmin | credentials are submitted (Web App Attack) |
-| Bait files: `.env`, `.git`, Laravel log, heap dump | one address asks for **two different kinds** within a day (Bad Web Bot, Web App Attack) |
-| Hidden trap links | the link is followed (Bad Web Bot) |
+| Bait files: `.env`, `.git`, Laravel log, heap dump | one is requested (Bad Web Bot, Web App Attack) |
+| WordPress folders: `wp-admin`, `wp-includes`, `wp-content` | one is requested (Bad Web Bot, Web App Attack) |
+| Fake MCP server at `/mcp`, and AI assistant config files | a tool is called (Web App Attack) or a config file is requested; connecting and listing the tools is only logged |
+| Hidden trap links | the link is followed (Bad Web Bot). The page also carries made-up text off screen, for crawlers that collect it for AI |
 | Fake Googlebot or Bingbot | the address is not in the published ranges **and** reverse DNS does not confirm it (Bad Web Bot) |
 | 404 bursts | 15 different missing paths within 5 minutes (Bad Web Bot, Web App Attack) |
 | Traceable bait | every visitor of a bait file gets a different password; a login using it is reported, and the log says who downloaded it |
 | Path traversal, e.g. `/?../../../etc/passwd` | the URL asks for a system file or climbs with `../` (Web App Attack) |
 | Fake API key, in the `.env` and on trap pages | it is sent as a credential (Web App Attack) or its link is followed (Bad Web Bot); the log says who got it. Bait keys and passwords are traced for a week. The report comment shows the fake key, never a password |
 | SQL injection, XSS, Log4Shell, ReDoS | two different payloads in URLs from one address, so a single link sent to someone is not enough; one in the User-Agent; SQL injection typed into a fake login |
+| Chained bait | using the fake key returns a password for the fake `/admin`; a login with it is reported, and the log says who used the key |
 | Exploit paths | never reported by itself; `wget`/`curl` URLs in requests are recorded, **never downloaded** |
 
 Care against false reports:
@@ -25,7 +28,7 @@ Care against false reports:
 - **Dry-run by default.** Nothing is sent until you turn it on.
 - Forwarding headers are only trusted from the proxy you configure.
 - Private and allowlisted addresses are never reported.
-- Simply visiting a login page is not reported.
+- Simply visiting a login page is not reported. Secret files and WordPress folders are, on the first request.
 - Trap and bait hits from other sites, prefetches, link previews and search engines are ignored.
 - One report per address per day, with a daily cap.
 - Public comments leave out passwords that are not common defaults, and usernames that look personal or name your site.
@@ -66,7 +69,7 @@ With plain `http`: `if (honeypot(req, res)) return;`. Settings come from the sam
 ## Before you turn reporting on
 
 1. **Remove the decoys your site really uses** from `HONEYPOT_DECOYS`. On a WordPress site, `wordpress`
-   would catch your own users. The same goes for a real `/admin`.
+   would catch your own users. The same goes for a real `/admin`, and for `mcp` if you run an MCP server.
 2. **Set `TRUST_PROXY`** to match your setup (below). If it is wrong, you see `untrusted-address` or
    `private-or-allowlisted` in the log, or every visitor with your proxy's address.
 3. **Add your own addresses** to `HONEYPOT_ALLOWLIST`.
@@ -98,6 +101,7 @@ User-agent: *
 Disallow: /private-archive/
 Disallow: /security_hp.php
 Disallow: /api/internal/
+Disallow: /mcp
 ```
 
 Then add hidden links to your pages:

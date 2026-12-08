@@ -1,7 +1,7 @@
 // Settings come from environment variables (see .env.example).
 const path = require('path');
 
-const DECOYS = ['admin', 'wordpress', 'phpmyadmin', 'env', 'git', 'logs', 'traps', 'exploits', 'fake-crawlers', '404-burst', 'traversal', 'attacks'];
+const DECOYS = ['admin', 'wordpress', 'phpmyadmin', 'env', 'git', 'logs', 'traps', 'exploits', 'fake-crawlers', '404-burst', 'traversal', 'attacks', 'mcp'];
 const list = (value) => String(value || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 function number(value, fallback, name) {
