@@ -130,12 +130,12 @@ function createHoneypot(options = {}) {
   function loginComment(req, decoyPath, user, pass, bait, ip) {
     // Bait credentials are not published, or anyone could copy them from AbuseIPDB. Neither is the other address.
     if (bait?.slot === d.CHAIN_SLOT) {
-      return `Honeypot: a password given only to a client that used a bait API key was submitted to a decoy login at ${decoyPath}.`
+      return `Penzeli Honeypot: a password given only to a client that used a bait API key was submitted to a decoy login at ${decoyPath}.`
         + ` It had been given to ${bait.from === network(ip) ? 'this' : 'a different'} address on ${bait.date}.`;
     }
     if (bait) {
       const who = bait.from === network(ip) ? 'this' : 'a different';
-      return `Honeypot: credentials taken from a bait file were submitted to a decoy login at ${decoyPath}.`
+      return `Penzeli Honeypot: credentials taken from a bait file were submitted to a decoy login at ${decoyPath}.`
         + ` The file had been served to ${who} address on ${bait.date}.`;
     }
     // Names that point to your site are withheld.
@@ -144,7 +144,7 @@ function createHoneypot(options = {}) {
     const mine = own.some((w) => user.toLowerCase().includes(w.toLowerCase()));
     const name = /^[A-Za-z0-9._-]{1,32}$/.test(user) && !mine ? `"${user}"` : '[withheld]';
     const word = COMMON_PASSWORDS.has(pass) ? `"${pass}"` : '[withheld, not a common default]';
-    return `Honeypot: credentials submitted to a decoy login at ${decoyPath}. Username: ${name}, password: ${word}.`;
+    return `Penzeli Honeypot: credentials submitted to a decoy login at ${decoyPath}. Username: ${name}, password: ${word}.`;
   }
 
   function handleLogin(req, decoyPath, p, user, pass) {
@@ -180,7 +180,7 @@ function createHoneypot(options = {}) {
     const reason = fake ? null : innocent(req); // a fake crawler gets no crawler exemption
     if (reason) return log({ action: 'skipped', reason, ...entry });
     if (pending.size >= MAX_PENDING) return log({ action: 'skipped', reason: 'queue-full', ...entry });
-    const comment = `Honeypot: ${req.method} ${p.slice(0, 100)} (${what}) at ${new Date().toISOString()}.`;
+    const comment = `Penzeli Honeypot: ${req.method} ${p.slice(0, 100)} (${what}) at ${new Date().toISOString()}.`;
     const timer = setTimeout(() => {
       pending.delete(ip);
       const skip = claim(ip);
@@ -246,7 +246,7 @@ function createHoneypot(options = {}) {
     clearTimeout(pending.get(ip)); // says more than a probe that is still waiting
     pending.delete(ip);
     const how = key.asCredential ? 'was sent as a credential to' : 'was requested in a link to';
-    deliver(entry, key.asCredential ? '21' : '19', `Honeypot: a fake API key planted as bait (${key.value}) ${how} ${p.slice(0, 100)}.`
+    deliver(entry, key.asCredential ? '21' : '19', `Penzeli Honeypot: a fake API key planted as bait (${key.value}) ${how} ${p.slice(0, 100)}.`
       + ` The key had been served to ${key.from === network(ip) ? 'this' : 'a different'} address on ${key.date}.`);
   }
 
