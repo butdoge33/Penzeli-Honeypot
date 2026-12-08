@@ -42,7 +42,7 @@ function createTracer(secret) {
       tag(block).copy(block, 11);
       return aes(crypto.createCipheriv, block).toString('base64url');
     },
-    // Returns { from, date } for a password made here in the last week, else null.
+    // Returns { from, date, slot } for a password made here in the last week, else null.
     read(password) {
       if (!/^[\w-]{22}$/.test(password)) return null;
       const block = aes(crypto.createDecipheriv, Buffer.from(password, 'base64url'));
@@ -52,7 +52,7 @@ function createTracer(secret) {
       const from = type === 4 ? [...block.subarray(1, 5)].join('.')
         : type === 6 ? block.subarray(1, 9).toString('hex').match(/.{4}/g).map((g) => parseInt(g, 16).toString(16)).join(':') + '::/64'
           : 'unknown';
-      return { from, date: new Date(block.readUInt16BE(9) * 86_400_000).toISOString().slice(0, 10) };
+      return { from, date: new Date(block.readUInt16BE(9) * 86_400_000).toISOString().slice(0, 10), slot: block[0] >> 4 };
     },
   };
 }

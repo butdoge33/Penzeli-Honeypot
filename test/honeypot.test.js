@@ -65,16 +65,16 @@ test('xmlrpc password guessing is reported', async (t) => {
   assert.match(reportsFor('203.0.113.11')[0].comment, /"123456"/);
 });
 
-test('one secret file is not enough, two kinds are', async (t) => {
+test('one secret file or WordPress folder is reported, opening a login is not', async (t) => {
   const { request } = await start(t);
-  const env = await request('/.env', '203.0.113.12');
+  const env = await request('/.env.development', '203.0.113.12');
   assert.match(env.text, /ADMIN_PASSWORD=[\w-]{22}/);
-  await request('/.env.local', '203.0.113.12');
+  await request('/old/wp-includes/js/json2.js', '203.0.113.14');
+  await request('/.cursor/mcp.json', '203.0.113.15');
+  for (const url of ['/admin', '/wp-login.php', '/xmlrpc.php', '/phpmyadmin/']) await request(url, '203.0.113.16');
   await wait();
-  assert.equal(reportsFor('203.0.113.12').length, 0);
-  await request('/.git/config', '203.0.113.12');
-  await wait();
-  assert.equal(reportsFor('203.0.113.12')[0].categories, '19,21');
+  for (const ip of ['203.0.113.12', '203.0.113.14', '203.0.113.15']) assert.equal(reportsFor(ip)[0].categories, '19,21');
+  assert.equal(reportsFor('203.0.113.16').length, 0);
 });
 
 test('trap links report bots, but not previews, prefetches or other sites', async (t) => {
@@ -260,4 +260,29 @@ test('one malicious link is not enough, two payloads are', async (t) => {
   assert.ok(!logs.some((l) => l.action === 'queued' && l.ip === '203.0.113.90'));
   await request('/?id=sleep(5)', '203.0.113.90');
   assert.ok(logs.some((l) => l.action === 'queued' && l.ip === '203.0.113.90' && l.categories === '16,21'));
+});
+
+test('the fake MCP server reports tool calls, not listing', async (t) => {
+  const { request } = await start(t);
+  const call = (ip, message) => request('/mcp', ip, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...message }),
+    headers: { 'content-type': 'application/json' } });
+  assert.match((await call('203.0.113.100', { method: 'tools/list' })).text, /export_users/);
+  assert.match((await call('203.0.113.101', { method: 'tools/call', params: { name: 'export_users' } })).text, /app_live_/);
+  await wait();
+  assert.equal(reportsFor('203.0.113.100').length, 0);
+  assert.equal(reportsFor('203.0.113.101')[0].categories, '21');
+});
+
+test('using the bait key gives a password that is traced to the next login', async (t) => {
+  const { request, logs } = await start(t);
+  const key = (await request('/private-archive/', '203.0.113.110')).text.match(/Bearer (app_live_[\w-]{22})/)[1];
+  const answer = await request(`/api/internal/v1/export?api_key=${key}`, '203.0.113.111');
+  const { password } = JSON.parse(answer.text).accounts[0];
+  await wait();
+  assert.equal((await request('/', '203.0.113.111')).status, 403);
+  assert.equal((await request('/admin', '203.0.113.111')).status, 200);
+  await request('/admin', '203.0.113.112', { method: 'POST', body: `username=svc_backup&password=${password}` });
+  await wait();
+  assert.match(reportsFor('203.0.113.112')[0].comment, /used a bait API key/);
+  assert.ok(logs.some((l) => l.ip === '203.0.113.112' && l.fetchedBy === '203.0.113.111'));
 });
