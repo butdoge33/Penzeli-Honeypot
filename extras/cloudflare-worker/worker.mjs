@@ -11,7 +11,7 @@
 const MAZE = /\/\.within\.website\/x\/cmd\/anubis\/api\/honeypot\/[0-9a-f-]{36}\/(init|[0-9a-f-]{36})$/;
 const PREVIEW_AGENTS = /discordbot|telegrambot|whatsapp|twitterbot|facebookexternalhit|facebot|slackbot|linkedinbot|googlebot|google-inspectiontool|bingbot|duckduckbot|applebot|yandexbot/i;
 // The same text every time, so AbuseIPDB merges repeats within 24 hours.
-const COMMENT = 'Honeypot: requested a hidden link (Anubis maze) disallowed in robots.txt.';
+const COMMENT = 'Penzeli Honeypot: requested a hidden link (Anubis maze) disallowed in robots.txt.';
 
 // Only rules that name an attack.
 const EXPLOIT_RULE = /CVE|RCE|injection|SQLi|XSS|traversal|remote code|deserialization|SSRF|Log4j|shellshock/i;
